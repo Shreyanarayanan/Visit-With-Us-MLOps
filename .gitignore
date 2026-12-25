@@ -1,0 +1,6 @@
+mlflow.db
+mlruns/
+mlartifacts/
+__pycache__/
+tourism_project/data/train.csv
+tourism_project/data/test.csv

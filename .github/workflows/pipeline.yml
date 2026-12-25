@@ -1,0 +1,69 @@
+name: MLOps pipeline
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "tourism_project/model/**"
+      - "README.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  register-data:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r tourism_project/requirements.txt
+      - run: python tourism_project/model_building/data_register.py
+
+  prepare-data:
+    needs: register-data
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r tourism_project/requirements.txt
+      - run: python tourism_project/model_building/prep.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: data-splits
+          path: |
+            tourism_project/data/train.csv
+            tourism_project/data/test.csv
+          if-no-files-found: error
+
+  train-model:
+    needs: prepare-data
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r tourism_project/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: data-splits
+          path: tourism_project/data
+      - run: python tourism_project/model_building/train.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mlflow-tracking
+          path: mlflow.db
+      - name: Commit the best model to main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tourism_project/model
+          git diff --cached --quiet && exit 0
+          git commit -m "Update model from pipeline run ${{ github.run_number }}"
+          git pull --rebase origin main
+          git push origin HEAD:main
